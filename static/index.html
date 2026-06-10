@@ -1,0 +1,520 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Milvus Vector Visualizer</title>
+  <script src="https://cdn.plot.ly/plotly-2.35.2.min.js"></script>
+  <style>
+    :root {
+      --bg: #0f1419;
+      --panel: #1a2332;
+      --border: #2d3a4f;
+      --text: #e7ecf3;
+      --muted: #8b9cb3;
+      --accent: #4f8cff;
+      --accent-hover: #3a76e8;
+      --success: #3dd68c;
+      --warn: #f5c542;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+    }
+
+    header {
+      padding: 1rem 1.5rem;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #152033, var(--bg));
+    }
+
+    header h1 {
+      margin: 0 0 0.25rem;
+      font-size: 1.35rem;
+      font-weight: 600;
+    }
+
+    header p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+
+    .layout {
+      display: grid;
+      grid-template-columns: 320px 1fr;
+      gap: 0;
+      min-height: calc(100vh - 76px);
+    }
+
+    .sidebar {
+      padding: 1rem;
+      border-right: 1px solid var(--border);
+      background: var(--panel);
+      overflow-y: auto;
+    }
+
+    .section {
+      margin-bottom: 1.25rem;
+    }
+
+    .section h2 {
+      margin: 0 0 0.75rem;
+      font-size: 0.85rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 0.3rem;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 0.55rem 0.65rem;
+      margin-bottom: 0.65rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0d121a;
+      color: var(--text);
+      font-size: 0.92rem;
+    }
+
+    textarea {
+      min-height: 88px;
+      resize: vertical;
+    }
+
+    .radio-row {
+      display: flex;
+      gap: 0.75rem;
+      margin-bottom: 0.75rem;
+    }
+
+    .radio-row label.inline {
+      display: flex;
+      align-items: center;
+      gap: 0.35rem;
+      margin: 0;
+      color: var(--text);
+      cursor: pointer;
+    }
+
+    .radio-row input[type="radio"] {
+      width: auto;
+      margin: 0;
+    }
+
+    button {
+      width: 100%;
+      padding: 0.65rem 1rem;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background 0.15s ease;
+    }
+
+    button.primary {
+      background: var(--accent);
+      color: white;
+    }
+
+    button.primary:hover:not(:disabled) {
+      background: var(--accent-hover);
+    }
+
+    button.secondary {
+      background: #243044;
+      color: var(--text);
+      margin-top: 0.5rem;
+    }
+
+    button:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .main {
+      display: flex;
+      flex-direction: column;
+      min-width: 0;
+      min-height: calc(100vh - 76px);
+    }
+
+    #chart {
+      flex: 1 1 auto;
+      min-height: 360px;
+      height: calc(100vh - 180px);
+      max-height: calc(100vh - 180px);
+    }
+
+    .status {
+      padding: 0.75rem 1rem;
+      border-top: 1px solid var(--border);
+      font-size: 0.88rem;
+      color: var(--muted);
+      background: #121a26;
+    }
+
+    .status strong { color: var(--text); }
+
+    .search-panel {
+      display: none;
+      padding-top: 0.25rem;
+      border-top: 1px solid var(--border);
+      margin-top: 0.5rem;
+    }
+
+    .search-panel.visible {
+      display: block;
+    }
+
+    .search-panel textarea {
+      min-height: 72px;
+      margin-bottom: 0.5rem;
+    }
+
+    .search-panel button {
+      margin-bottom: 0;
+    }
+
+    .search-panel h2 {
+      margin: 0 0 0.75rem;
+      font-size: 1rem;
+    }
+
+    .result-box {
+      margin-top: 0.75rem;
+      padding: 0.75rem;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #0d121a;
+      font-size: 0.86rem;
+      line-height: 1.45;
+      display: none;
+    }
+
+    .result-box.visible { display: block; }
+
+    .result-box .score {
+      color: var(--warn);
+      font-weight: 600;
+    }
+
+    .spinner {
+      display: inline-block;
+      width: 14px;
+      height: 14px;
+      border: 2px solid rgba(255,255,255,0.25);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin 0.7s linear infinite;
+      vertical-align: middle;
+      margin-right: 0.4rem;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    @media (max-width: 900px) {
+      .layout { grid-template-columns: 1fr; }
+      .sidebar { border-right: none; border-bottom: 1px solid var(--border); }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Milvus Vector Visualizer</h1>
+    <p>Milvus collection을 PCA → UMAP으로 시각화하고, 검색 쿼리 임베딩을 동일 파이프라인으로 투영해 표시합니다.</p>
+  </header>
+
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="section">
+        <h2>Milvus 연결</h2>
+        <label for="host">Host</label>
+        <input id="host" value="localhost" />
+
+        <label for="port">Port</label>
+        <input id="port" type="number" value="19530" />
+
+        <label for="token">Token</label>
+        <input id="token" value="root:root" />
+
+        <label for="db_name">Database</label>
+        <input id="db_name" value="default" />
+
+        <label for="collection_name">Collection</label>
+        <input id="collection_name" value="harrier_pixie1_5" />
+      </div>
+
+      <div class="section">
+        <h2>시각화</h2>
+        <div class="radio-row">
+          <label class="inline"><input type="radio" name="mode" value="2d" checked /> 2D</label>
+          <label class="inline"><input type="radio" name="mode" value="3d" /> 3D</label>
+        </div>
+        <button id="loadBtn" class="primary">그래프 생성</button>
+      </div>
+
+      <div id="searchPanel" class="section search-panel">
+        <h2>Embedding 모델</h2>
+        <label for="modelId">HuggingFace Model ID</label>
+        <input id="modelId" value="microsoft/harrier-oss-v1-270m" placeholder="예: microsoft/harrier-oss-v1-270m" />
+        <button id="loadModelBtn" class="secondary">모델 로드</button>
+
+        <h2 style="margin-top:1rem;">자연어 검색</h2>
+        <label for="queryInput">검색어</label>
+        <textarea id="queryInput" placeholder="예: 큐열균을 검출하는 방법은?"></textarea>
+        <button id="searchBtn" class="primary">검색</button>
+
+        <div id="resultBox" class="result-box">
+          <div><strong>fid:</strong> <span id="resFid"></span></div>
+          <div><strong>score:</strong> <span id="resScore" class="score"></span></div>
+          <div><strong>dense dim:</strong> <span id="resDim"></span></div>
+          <div style="margin-top:0.5rem;"><strong>content:</strong> <span id="resContent"></span></div>
+        </div>
+      </div>
+    </aside>
+
+    <main class="main">
+      <div id="chart"></div>
+      <div id="status" class="status">Milvus 접속 정보를 입력한 뒤 그래프를 생성하세요.</div>
+    </main>
+  </div>
+
+  <script>
+    let sessionId = null;
+    let currentMode = "2d";
+
+    const chartEl = document.getElementById("chart");
+    const statusEl = document.getElementById("status");
+    const searchPanel = document.getElementById("searchPanel");
+    const resultBox = document.getElementById("resultBox");
+    const loadBtn = document.getElementById("loadBtn");
+    const loadModelBtn = document.getElementById("loadModelBtn");
+    const searchBtn = document.getElementById("searchBtn");
+
+    function getMode() {
+      return document.querySelector('input[name="mode"]:checked').value;
+    }
+
+    function setStatus(message, loading = false) {
+      statusEl.innerHTML = loading ? `<span class="spinner"></span>${message}` : message;
+    }
+
+    function getConnectionPayload() {
+      return {
+        host: document.getElementById("host").value.trim(),
+        port: Number(document.getElementById("port").value),
+        token: document.getElementById("token").value.trim(),
+        db_name: document.getElementById("db_name").value.trim(),
+        collection_name: document.getElementById("collection_name").value.trim(),
+        mode: getMode(),
+      };
+    }
+
+    async function apiPost(path, body) {
+      const res = await fetch(path, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        throw new Error(data.detail || res.statusText || "Request failed");
+      }
+      return data;
+    }
+
+    function captureAxisRanges() {
+      const layout = chartEl.layout || {};
+      if (currentMode === "2d") {
+        if (!layout.xaxis?.range || !layout.yaxis?.range) return null;
+        return {
+          x: [...layout.xaxis.range],
+          y: [...layout.yaxis.range],
+        };
+      }
+      const scene = layout.scene || {};
+      if (!scene.xaxis?.range || !scene.yaxis?.range || !scene.zaxis?.range) return null;
+      return {
+        x: [...scene.xaxis.range],
+        y: [...scene.yaxis.range],
+        z: [...scene.zaxis.range],
+      };
+    }
+
+    function centerOnHighlight(highlight, prevRanges) {
+      if (!highlight) return;
+
+      if (currentMode === "2d") {
+        const layout = chartEl.layout || {};
+        const xRange = prevRanges?.x || layout.xaxis?.range;
+        const yRange = prevRanges?.y || layout.yaxis?.range;
+        if (!xRange || !yRange) return;
+
+        const xSpan = xRange[1] - xRange[0];
+        const ySpan = yRange[1] - yRange[0];
+        Plotly.relayout(chartEl, {
+          "xaxis.autorange": false,
+          "yaxis.autorange": false,
+          "xaxis.range": [highlight.x - xSpan / 2, highlight.x + xSpan / 2],
+          "yaxis.range": [highlight.y - ySpan / 2, highlight.y + ySpan / 2],
+        });
+        return;
+      }
+
+      if (highlight.z === undefined) return;
+      const layout = chartEl.layout || {};
+      const scene = layout.scene || {};
+      const xRange = prevRanges?.x || scene.xaxis?.range;
+      const yRange = prevRanges?.y || scene.yaxis?.range;
+      const zRange = prevRanges?.z || scene.zaxis?.range;
+      if (!xRange || !yRange || !zRange) return;
+
+      const xSpan = xRange[1] - xRange[0];
+      const ySpan = yRange[1] - yRange[0];
+      const zSpan = zRange[1] - zRange[0];
+      Plotly.relayout(chartEl, {
+        "scene.xaxis.autorange": false,
+        "scene.yaxis.autorange": false,
+        "scene.zaxis.autorange": false,
+        "scene.xaxis.range": [highlight.x - xSpan / 2, highlight.x + xSpan / 2],
+        "scene.yaxis.range": [highlight.y - ySpan / 2, highlight.y + ySpan / 2],
+        "scene.zaxis.range": [highlight.z - zSpan / 2, highlight.z + zSpan / 2],
+      });
+    }
+
+    async function renderFigure(figure, highlight = null) {
+      const prevRanges = highlight ? captureAxisRanges() : null;
+      const layout = figure.layout || {};
+      layout.paper_bgcolor = "#0f1419";
+      layout.plot_bgcolor = "#0f1419";
+      layout.font = { color: "#e7ecf3" };
+      layout.uirevision = sessionId || "initial";
+      await Plotly.react(chartEl, figure.data, layout, { responsive: true, displayModeBar: true });
+      if (highlight) {
+        centerOnHighlight(highlight, prevRanges);
+      }
+    }
+
+    loadModelBtn.addEventListener("click", async () => {
+      const modelId = document.getElementById("modelId").value.trim();
+      if (!modelId) {
+        setStatus("<strong>오류</strong> — HuggingFace Model ID를 입력하세요.");
+        return;
+      }
+
+      loadModelBtn.disabled = true;
+      setStatus(`<strong>${modelId}</strong> 모델을 다운로드/로딩 중입니다. 처음 실행 시 시간이 걸릴 수 있습니다.`, true);
+
+      try {
+        const data = await apiPost("/api/model/load", { model_id: modelId });
+        setStatus(`<strong>모델 로드 완료</strong> — ${data.loaded_model_id}`);
+      } catch (err) {
+        setStatus(`<strong>모델 로드 오류</strong> — ${err.message}`);
+      } finally {
+        loadModelBtn.disabled = false;
+      }
+    });
+
+    loadBtn.addEventListener("click", async () => {
+      currentMode = getMode();
+      loadBtn.disabled = true;
+      searchBtn.disabled = true;
+      searchPanel.classList.remove("visible");
+      resultBox.classList.remove("visible");
+      sessionId = null;
+
+      setStatus("Milvus에서 데이터를 불러오고 PCA/UMAP을 계산 중입니다. 데이터량에 따라 시간이 걸릴 수 있습니다.", true);
+
+      try {
+        const payload = getConnectionPayload();
+        const data = await apiPost("/api/load", payload);
+        sessionId = data.meta.session_id;
+        currentMode = data.meta.mode;
+        renderFigure(data.figure);
+
+        searchPanel.classList.add("visible");
+        document.getElementById("queryInput").focus();
+        setStatus(
+          `<strong>완료</strong> — ${data.meta.collection_name} | rows: ${data.meta.row_count.toLocaleString()} | ` +
+          `PCA ${data.meta.pca_dim}D → UMAP ${data.meta.mode.toUpperCase()}`
+        );
+      } catch (err) {
+        setStatus(`<strong>오류</strong> — ${err.message}`);
+        Plotly.purge(chartEl);
+      } finally {
+        loadBtn.disabled = false;
+        searchBtn.disabled = false;
+      }
+    });
+
+    searchBtn.addEventListener("click", async () => {
+      const query = document.getElementById("queryInput").value.trim();
+      if (!sessionId) {
+        setStatus("<strong>오류</strong> — 먼저 그래프를 생성하세요.");
+        return;
+      }
+      if (!query) {
+        setStatus("<strong>오류</strong> — 검색어를 입력하세요.");
+        return;
+      }
+
+      const modelId = document.getElementById("modelId").value.trim();
+      if (!modelId) {
+        setStatus("<strong>오류</strong> — HuggingFace Model ID를 입력하세요.");
+        return;
+      }
+
+      searchBtn.disabled = true;
+      setStatus(`<strong>${modelId}</strong>으로 dense embedding을 생성하고 Milvus에서 검색 중입니다.`, true);
+
+      try {
+        const data = await apiPost("/api/search", {
+          session_id: sessionId,
+          query,
+          model_id: modelId,
+          mode: currentMode,
+          limit: 1,
+        });
+
+        const r = data.result;
+        await renderFigure(data.figure, r);
+        document.getElementById("resFid").textContent = r.fid;
+        document.getElementById("resScore").textContent = Number(r.score).toFixed(4);
+        document.getElementById("resDim").textContent = data.dense_dim;
+        document.getElementById("resContent").textContent = r.content_preview || "";
+        resultBox.classList.add("visible");
+
+        setStatus(
+          `<strong>검색 완료</strong> — model: ${data.model_id} | ` +
+          `<span style="color:#FFD60A">쿼리 임베딩</span>이 UMAP 공간에 투영되었습니다.`
+        );
+      } catch (err) {
+        setStatus(`<strong>검색 오류</strong> — ${err.message}`);
+      } finally {
+        searchBtn.disabled = false;
+      }
+    });
+
+    document.getElementById("queryInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) {
+        searchBtn.click();
+      }
+    });
+  </script>
+</body>
+</html>
